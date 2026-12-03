@@ -16,12 +16,23 @@ wfNodeKind = function(type){
   return ({start:"START",step:"DOCUMENT STEP",branch:"CONDITION",end:"END CONDITION"})[type]||String(type||"WORKFLOW ITEM").toUpperCase();
 };
 
-function wfDrawingPaletteMarkup(){
-  const entries=wfAvailableDocuments(),query=wfUiExtras.drawing.paletteSearch||"";
-  const documents=entries.length?entries.map(({doc,version})=>{
+function wfDrawingDocumentItemsMarkup(searchTerm){
+  const query=String(searchTerm||"").trim().toLocaleLowerCase();
+  if(!query)return '<p class="wf-palette-empty">Search for a document to add it to the board.</p>';
+  const matches=wfAvailableDocuments().filter(({doc,version})=>{
+    const name=doc.name||String(doc.id),label=wfDocLabel(doc,version);
+    return (name+" "+label).toLocaleLowerCase().includes(query);
+  });
+  if(!matches.length)return '<p class="wf-palette-empty">No documents match this search.</p>';
+  return matches.map(({doc,version})=>{
     const id=String(doc.id),name=doc.name||id,label=wfDocLabel(doc,version);
-    return '<article class="wf-palette-document" draggable="true" data-wf-palette-doc="'+wfEscape(id)+'" data-doc-text="'+wfEscape((name+" "+label).toLowerCase())+'"><div class="wf-palette-doc-icon">▤</div><div class="wf-palette-doc-copy"><strong>'+wfEscape(name)+'</strong><small>Published · v'+wfEscape(version.number)+'</small></div><button type="button" class="wf-palette-place" data-wf-action="arm-doc" data-document="'+wfEscape(id)+'" aria-label="Place '+wfEscape(name)+' on board">＋</button></article>';
-  }).join(""):'<p class="wf-palette-empty">No active, validated published documents are available in Document Core.</p>';
+    return '<article class="wf-palette-document" draggable="true" data-wf-palette-doc="'+wfEscape(id)+'" data-doc-text="'+wfEscape((name+" "+label).toLocaleLowerCase())+'"><div class="wf-palette-doc-icon">▤</div><div class="wf-palette-doc-copy"><strong>'+wfEscape(name)+'</strong><small>Published · v'+wfEscape(version.number)+'</small></div><button type="button" class="wf-palette-place" data-wf-action="arm-doc" data-document="'+wfEscape(id)+'" aria-label="Place '+wfEscape(name)+' on board">＋</button></article>';
+  }).join("");
+}
+
+function wfDrawingPaletteMarkup(){
+  const query=wfUiExtras.drawing.paletteSearch||"";
+  const documents=wfDrawingDocumentItemsMarkup(query);
   const junctions='<div class="wf-palette-tools"><button type="button" class="wf-palette-icon" draggable="true" data-wf-palette-kind="junction" data-wf-action="arm-junction" data-junction-type="Sequential" aria-label="Add junction" title="Junction"><span aria-hidden="true">◇</span></button><button type="button" class="wf-palette-icon wf-branch-icon" draggable="true" data-wf-palette-kind="branch" data-wf-action="arm-branch" aria-label="Add condition branch" title="Condition branch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v5a4 4 0 0 0 4 4h4a4 4 0 0 1 4 4v3M6 9a4 4 0 0 0 4 4m8 0v7M6 9a4 4 0 0 1 4-4h2"/></svg></button><button type="button" class="wf-palette-icon wf-end-icon" draggable="true" data-wf-palette-kind="end" data-wf-action="arm-end" aria-label="Add end condition" title="End condition"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12l3 3v10l-3 3H6l-3-3V7z"/><path d="M8 12h8"/></svg></button></div>';
   const keyboardDraw=wfUiExtras.drawing.keyboardDraw;
   const prompt=wfUiExtras.drawing.tool?'<div class="wf-board-prompt" role="status" aria-live="polite">'+(wfUiExtras.drawing.tool.kind==="document"?"Click the board to place the document.":wfUiExtras.drawing.tool.kind==="end"?"Click the board to place the end condition.":wfUiExtras.drawing.tool.kind==="branch"?"Click the board to place the condition branch.":"Click the board to place the "+wfEscape(wfUiExtras.drawing.tool.type)+" junction.")+' <button type="button" data-wf-action="cancel-board-tool">Cancel</button></div>':wfUiExtras.drawing.keyboardFrom?'<div class="wf-board-prompt" role="status" aria-live="polite">Choose a destination node on the board. <button type="button" data-wf-action="cancel-board-tool">Cancel</button></div>':keyboardDraw?'<div class="wf-board-prompt wf-keyboard-draw-prompt" role="status" aria-live="polite">'+wfEscape(keyboardDraw.message)+' <button type="button" data-wf-action="cancel-board-tool">Cancel</button></div>':'';
@@ -377,8 +388,9 @@ document.addEventListener("keydown",event=>{
 },true);
 wfDrawingApp.addEventListener("input",event=>{
   if(event.target.id!=="wf-document-palette-search")return;
-  wfUiExtras.drawing.paletteSearch=event.target.value.toLowerCase();
-  document.querySelectorAll(".wf-palette-document").forEach(item=>item.hidden=!item.dataset.docText.includes(wfUiExtras.drawing.paletteSearch));
+  wfUiExtras.drawing.paletteSearch=event.target.value;
+  const results=document.querySelector(".wf-palette-documents");
+  if(results)results.innerHTML=wfDrawingDocumentItemsMarkup(event.target.value);
 });
 wfDrawingApp.addEventListener("keydown",event=>{
   if((event.key!=="Enter"&&event.key!==" ")||!event.target.matches(".wf-connector-line"))return;
