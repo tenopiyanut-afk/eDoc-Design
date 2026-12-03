@@ -30,9 +30,19 @@ railButtons.forEach(button => button.addEventListener('click', () => {
   const key = button.dataset.nav;
   if (navMenus[key]) { openNavDrawer(key); return; }
   closeNavDrawer();
-  if (key === 'document') { renderList(); return; }
+  if (key === 'document') { setCurrentModule('document', 'Document Core'); renderList(); return; }
+  if (key === 'workflow') { setCurrentModule('workflow', 'Workflow Management'); renderWorkflowCatalog(); return; }
   toast(`${button.getAttribute('aria-label')} is not available in this mockup.`);
 }));
 document.querySelector('.drawer-back').addEventListener('click', closeNavDrawer);
 document.querySelector('.rail-exit').addEventListener('click', () => toast('Sign out is not available in this mockup.'));
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && !drawer.hidden) { const trigger = document.querySelector(`[data-nav="${drawer.dataset.menu}"]`); closeNavDrawer(); trigger?.focus(); } });
+
+function setCurrentModule(key, label) {
+  railButtons.forEach(button => {
+    button.classList.toggle('current', button.dataset.nav === key);
+    if (button.dataset.nav === key) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  });
+  document.querySelector('.crumb').innerHTML = `Configuration <span>/</span> <strong>${label}</strong>`;
+}
