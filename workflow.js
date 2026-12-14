@@ -15,7 +15,7 @@ const wfDemoCatalog = [
 ];
 const wfStored = wfReadStore();
 let wfCatalog = Array.isArray(wfStored?.catalog) ? wfStored.catalog : wfDemoCatalog;
-const wfUi = {filter:'All',search:'',view:'diagram',step:1,workflow:null,selectedNode:null,selectedConnector:null,simulation:null,openMenu:null,page:1,pageSize:10};
+const wfUi = {filter:'All',search:'',view:'diagram',step:1,workflow:null,selectedNode:null,selectedConnector:null,simulation:null,openMenu:null,page:1,pageSize:10,entryRules:false,entryRuleDirty:false};
 const wfDocChoices = ['Purchase Request · PR-001','Budget Plan · PR-004','Vendor Assessment · VR-002','Approval Memo · AM-006','Invoice · IV-003'];
 
 function wfPersist(){ try { localStorage.setItem(WF_STORAGE_KEY,JSON.stringify({catalog:wfCatalog})); } catch {} }
@@ -26,7 +26,7 @@ function wfHeader(title,subtitle,action=''){return `<div class="wf-page-heading"
 function renderWorkflowCatalog(){
   document.body.classList.remove('field-view','layout-view','catalog-view');
   document.body.classList.add('workflow-view');
-  wfUi.step=0;wfUi.workflow=null;
+  wfUi.step=0;wfUi.workflow=null;wfUi.entryRules=false;wfUi.entryRuleDirty=false;
   const activeCatalog=wfCatalog.filter(item=>item.scope!=='Standalone');
   const filtered=activeCatalog.filter(item=>(wfUi.filter==='All'||item.status===wfUi.filter)&&(!wfUi.search||item.name.toLowerCase().includes(wfUi.search.toLowerCase())));
   const pageCount=Math.max(1,Math.ceil(filtered.length/wfUi.pageSize));
@@ -40,7 +40,7 @@ function renderWorkflowCatalog(){
   const toolbar=CatalogComponents.toolbar({tabs,selected:wfUi.filter,filterAttribute:'wf-filter',tabLabel:'Workflow status',searchId:'wf-search',searchLabel:'Search workflows',placeholder:'Search workflows',value:wfUi.search});
   const footer=CatalogComponents.pagination({total:filtered.length,itemLabel:'workflows',rangeStart,rangeEnd,page:wfUi.page,pageCount,pageSize:wfUi.pageSize,selectId:'wf-page-size',selectLabel:'Workflows per page',pageAttribute:'wf-page'});
   const panel=CatalogComponents.catalogPanel({title:'Workflow catalog',description:`${activeCatalog.length} workflows · Drafts can be edited before publishing`,resultCount:filtered.length,columns:[{html:'Workflow name <span class="wf-sort">↕</span>',scope:'col'},{html:'Status',scope:'col'},{html:'Documents',scope:'col'},{html:'Last update <span class="wf-sort">↕</span>',scope:'col'},{html:'Updated by',scope:'col'},{html:'Actions',scope:'col'}],rows,emptyMessage:'No workflows match your search.',footer});
-  const heading=CatalogComponents.pageHeader({title:'Workflow Management',subtitle:'Manage document workflows, conditions, and routes.',action:'<button class="button primary" data-wf-action="create"><span class="plus">＋</span>Create workflow</button>'});
+  const heading=CatalogComponents.pageHeader({title:'Workflow Management',subtitle:'Manage document workflows, conditions, and routes.',action:'<button class="button" data-wf-action="entry-rules-list">Entry rules</button><button class="button primary" data-wf-action="create"><span class="plus">＋</span>Create workflow</button>'});
   content.innerHTML=`<section class="content wf-content">${heading}${toolbar}${panel}<p class="wf-mockup-note">Sample data for this mockup · Published workflow versions remain read-only; copy one to make changes.</p></section>`;
 }
 

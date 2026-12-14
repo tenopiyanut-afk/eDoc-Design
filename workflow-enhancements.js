@@ -160,7 +160,7 @@ function wfConditionOperatorOptions(field){
   return ["equals","notEquals","contains","isEmpty","isNotEmpty"];
 }
 function wfConditionEditor(groups,owner,ownerId){
-  const connector=owner==="connector"&&wfUi.workflow.connectors.find(c=>c.id===ownerId),fields=wfFieldCatalog(connector?.from);
+  const connector=owner==="connector"&&wfUi.workflow.connectors.find(c=>c.id===ownerId),fields=wfFieldCatalog(connector?.from||(owner==="start"?ownerId:undefined));
   if(!groups.length)return '<div class="wf-condition-empty">No conditions. This rule always matches.</div>';
   const rendered='<div class="wf-condition-groups">'+groups.map((g,gi)=>{
     const rows=(g.conditions||[]).map(c=>{
@@ -179,7 +179,7 @@ function wfConditionEditor(groups,owner,ownerId){
     }).join("");
     return '<section class="wf-condition-group-edit" data-group="'+g.id+'"><header><strong>Condition group '+(gi+1)+'</strong><select data-wf-group-prop="join" data-owner="'+owner+'" data-owner-id="'+ownerId+'" data-group="'+g.id+'" aria-label="Conditions in group"><option '+(g.join==="AND"?"selected":"")+'>AND</option><option '+(g.join==="OR"?"selected":"")+'>OR</option></select>'+(owner==="connector"&&groups.length<=1?"":'<button type="button" data-wf-action="remove-group" data-owner="'+owner+'" data-owner-id="'+ownerId+'" data-group="'+g.id+'">Remove group</button>')+'</header>'+rows+'<button type="button" class="wf-add-condition" data-wf-action="add-condition" data-owner="'+owner+'" data-owner-id="'+ownerId+'" data-group="'+g.id+'">＋ Add condition</button></section>';
   }).join('<div class="wf-condition-or">OR</div>')+'</div>';
-  return owner==="connector"?'<div class="wf-condition-editor" data-owner="connector" data-owner-id="'+ownerId+'">'+rendered+'<p class="wf-small-copy">A missing condition value stops routing with an error and never selects Otherwise.</p></div>':rendered;
+  return owner==="connector"||owner==="start"?'<div class="wf-condition-editor" data-owner="'+owner+'" data-owner-id="'+ownerId+'">'+rendered+(owner==="connector"?'<p class="wf-small-copy">A missing condition value stops routing with an error and never selects Otherwise.</p>':'')+'</div>':rendered;
 }
 function wfAddConditionGroup(owner,ownerId){
   const target=wfConditionOwner(owner,ownerId);if(!target)return;
@@ -198,6 +198,8 @@ function wfEnhanceBuilderDOM(){
   if(h&&!document.querySelector("#wf-name")){
     const input=document.createElement("input");input.id="wf-name";input.className="wf-builder-name";input.value=wf.name;input.maxLength=100;input.setAttribute("aria-label","Workflow name");h.replaceWith(input);
   }
+  const topActions=document.querySelector(".wf-builder-top-actions");
+  if(topActions&&!topActions.querySelector('[data-wf-action="entry-rules"]')){const button=document.createElement("button");button.type="button";button.className="button";button.dataset.wfAction="entry-rules";button.textContent="Entry rules";topActions.prepend(button);}
   const inspector=document.querySelector(".wf-inspector-scroll");
   const node=wf.nodes.find(n=>n.id===wfUi.selectedNode);
   if(inspector&&node&&node.type==="start"){
@@ -250,12 +252,42 @@ function wfEnhanceBuilderDOM(){
   const canvas=document.querySelector(".wf-canvas");
   if(canvas){canvas.style.zoom=String(wfUiExtras.zoom);const label=document.querySelector(".wf-canvas-controls span");if(label)label.textContent=Math.round(wfUiExtras.zoom*100)+"%";}
 }
+function wfEntryRulePage(){
+  document.body.classList.remove("live-demo-view","field-view","layout-view","catalog-view");document.body.classList.add("workflow-view");
+  const content=document.querySelector("#app-content"),wf=wfUi.workflow;
+  if(!wf){const drafts=wfCatalog.filter(item=>item.status==="Draft"&&item.scope!=="Standalone");const rows=drafts.map(item=>'<article class="wf-entry-choice"><div><strong>'+wfEscape(item.name)+'</strong><span>'+wfEscape(item.scope)+' · Draft · '+(item.nodes||[]).filter(node=>node.type==="step").length+' document steps</span></div><button class="button primary" data-wf-action="entry-open" data-id="'+wfEscape(item.id)+'">Configure entry rule</button></article>').join("");content.innerHTML='<section class="content wf-content wf-entry-rules">'+wfHeader("Workflow Entry Rule","Choose a project-based draft to decide which projects start this workflow.",'<button class="button" data-wf-action="entry-back">Back to workflows</button>')+'<div class="panel wf-entry-panel"><div class="panel-head"><div><h2>Draft workflows</h2><p class="panel-sub">Published workflows stay unchanged. Copy one to a draft before editing.</p></div></div>'+(rows?'<div class="wf-entry-list">'+rows+'</div>':'<div class="wf-entry-empty"><strong>No draft workflows yet</strong><span>Create a workflow draft, then add its entry rule here.</span><button class="button primary" data-wf-action="entry-create">Create workflow</button></div>')+'</div></section>';return;}
+  const start=wf.nodes.find(node=>node.type==="start");if(!start){content.innerHTML='<section class="content wf-content wf-entry-rules">'+wfHeader("Workflow Entry Rule","This draft has no start step.",'<button class="button" data-wf-action="entry-back">Back to workflows</button>')+'<div class="panel wf-entry-panel"><p class="wf-entry-error">Add a start step in the Workflow Builder before setting an entry rule.</p></div></section>';return;}
+  const savedCount=(start.conditions||[]).reduce((sum,group)=>sum+(group.conditions||[]).length,0),form='<div class="wf-entry-meta"><div><span>Workflow</span><strong>'+wfEscape(wf.name)+'</strong></div><div><span>Start event</span><strong>'+wfEscape(start.name)+'</strong></div></div><div class="wf-entry-rule-copy"><strong>When should a project start this workflow?</strong><p>Conditions use project information. Groups combine with OR; conditions in a group use AND or OR. With no conditions, every project matches.</p></div>'+wfConditionEditor(start.conditions||[],"start",start.id)+'<button type="button" class="button wf-entry-add" data-wf-action="entry-add-group" data-node="'+wfEscape(start.id)+'">＋ Add condition group</button><p class="wf-entry-status">'+(savedCount?savedCount+" condition(s) · Missing values stop with an error.":"No conditions · Any project can start this workflow.")+'</p><div class="wf-entry-actions"><button class="button" data-wf-action="entry-back">Back to workflows</button><button class="button" data-wf-action="entry-builder" data-id="'+wfEscape(wf.id)+'">Open Workflow Builder</button><button class="button primary" data-wf-action="entry-save">Save entry rule</button></div>';
+  content.innerHTML='<section class="content wf-content wf-entry-rules">'+wfHeader("Workflow Entry Rule","Set the project conditions that start this draft workflow.",'<span class="wf-entry-draft">DRAFT</span>')+'<div class="panel wf-entry-panel">'+form+'</div></section>';
+}
+function renderWorkflowEntryRules(id=""){
+  wfUi.entryRules=true;wfUi.entryRuleDirty=false;wfUi.step=1;wfUi.simulation=null;
+  const item=id&&wfCatalog.find(row=>row.id===id&&row.status==="Draft"&&row.scope!=="Standalone");
+  wfUi.workflow=item?wfNormalizeWorkflow(item,true):null;wfRender();
+}
+function renderWorkflowBuilder(id=""){
+  wfUi.entryRules=false;wfUi.entryRuleDirty=false;
+  const item=id&&wfCatalog.find(row=>row.id===id&&row.status==="Draft"&&row.scope!=="Standalone");
+  if(item)wfOpenItem(item.id);else wfStart();
+}
+function wfEntryRoute(screen,id=""){
+  if(typeof renderLiveScreen==="function"){renderLiveScreen(screen,id);return;}
+  const url=new URL(location.href);url.searchParams.set("view","live");url.searchParams.set("screen",screen);if(id)url.searchParams.set("item",id);else url.searchParams.delete("item");history.replaceState(null,"",url);
+  if(screen==="SCR-202")renderWorkflowEntryRules(id);else if(screen==="SCR-203")renderWorkflowBuilder(id);else renderWorkflowCatalog();
+}
+function wfEntryLeave(screen,id=""){
+  if(wfUi.entryRuleDirty&&!confirm("Leave without saving this entry rule?"))return;
+  wfUi.entryRuleDirty=false;wfEntryRoute(screen,id);
+}
 function wfEnhancedRender(){
   wfUi.workflow=wfUi.workflow?wfNormalizeWorkflow(wfUi.workflow,true):null;
+  if(wfUi.entryRules){wfEntryRulePage();return;}
   wfBaseRender();
   if(wfUi.workflow&&wfUi.step===1)wfEnhanceBuilderDOM();
+  else if(wfUi.workflow&&wfUi.step===2){const heading=document.querySelector(".wf-page-heading");if(heading&&!heading.querySelector('[data-wf-action="entry-rules"]')){const button=document.createElement("button");button.type="button";button.className="button";button.dataset.wfAction="entry-rules";button.textContent="Entry rules";heading.append(button);}}
 }
 wfRender=wfEnhancedRender;
+window.addEventListener("beforeunload",event=>{if(wfUi.entryRules&&wfUi.entryRuleDirty){event.preventDefault();event.returnValue="";}});
 function wfRenderTable(){
   const wf=wfUi.workflow;
   let rows=wf.nodes.map((n,i)=>{
@@ -414,7 +446,7 @@ function wfValidate(){
   const ids=nodes.map(n=>n.id);if(new Set(ids).size!==ids.length)errors.push("Workflow element IDs must be unique.");
   const allIds=[...ids,...connectors.map(c=>c.id)];nodes.forEach(n=>{(n.docs||[]).forEach(d=>allIds.push(d.id));(n.conditions||[]).forEach(g=>{allIds.push(g.id);(g.conditions||[]).forEach(c=>allIds.push(c.id));});});connectors.forEach(c=>(c.conditions||[]).forEach(g=>{allIds.push(g.id);(g.conditions||[]).forEach(condition=>allIds.push(condition.id));}));
   if(new Set(allIds).size!==allIds.length)errors.push("Workflow node, connector, document item, and condition IDs must be unique.");
-  starts.forEach(n=>{if((n.conditions||[]).length)errors.push(n.name+": configure Entry Rules in SCR-202 and clear saved start rules here.");});
+  starts.forEach(n=>(n.conditions||[]).forEach(group=>(group.conditions||[]).forEach(condition=>{const fields=wfFieldCatalog(n.id),issue=wfConditionInvalid(condition,fields);if(issue)errors.push(n.name+": "+issue);const field=fields.find(item=>item.id===condition.field);if(field&&!wfConditionOperatorOptions(field).includes(condition.operator))errors.push(n.name+": operator is not valid for the selected entry field.");})));
   ends.forEach(n=>{if(n.endCondition&&n.endCondition!=="All required documents completed")errors.push(n.name+": select All required documents completed.");if((n.conditions||[]).length)errors.push(n.name+": clear saved custom end rules.");});
   nodes.forEach(n=>{if(n.type==="step"){
     if((n.conditions||[]).length||n.skipWhen&&n.skipWhen!=="continue"||n.instanceLimit!==""&&n.instanceLimit!=null)errors.push(n.name+": clear saved step rules before publishing.");
@@ -478,7 +510,7 @@ function wfRunSimulation(){
   wfUiExtras.context=context;
   const start=wf.nodes.find(n=>n.type==="start");if(!start){wfUi.simulation={status:"pending",route:"Start node missing",path:[]};wfRender();return;}
   const outgoing=new Map(),incoming=new Map();wf.connectors.forEach(c=>{if(!outgoing.has(c.from))outgoing.set(c.from,[]);outgoing.get(c.from).push(c);if(!incoming.has(c.to))incoming.set(c.to,[]);incoming.get(c.to).push(c);});
-  const queue=[{node:start,via:null}],arrivals=new Map(),processed=new Set(),path=[],reachedEnds=new Set(),pendingReasons=[];let stoppedReason="";
+  const queue=[{node:start,via:null}],arrivals=new Map(),processed=new Set(),path=[],reachedEnds=new Set(),pendingReasons=[];let stoppedReason="",notMatched=false;
   while(queue.length&&processed.size<wf.nodes.length*3){
     const item=queue.shift(),node=item.node;if(!node)continue;
     if(item.via){if(!arrivals.has(node.id))arrivals.set(node.id,new Set());arrivals.get(node.id).add(item.via.id);}
@@ -490,7 +522,7 @@ function wfRunSimulation(){
     }
     if(processed.has(node.id))continue;processed.add(node.id);
     let state="Completed",detail=node.type==="step"?(node.docs||[]).map(d=>d.documentName+" v"+d.versionNumber+" · required").join(", ")||"No document item selected":node.type==="end"?"All required documents completed":node.type==="start"?"Workflow started":wfNodeKind(node.type);
-    path.push({name:node.name,detail:detail,status:state});if(node.type==="end"){reachedEnds.add(node.id);continue;}
+    path.push({name:node.name,detail:detail,status:state});if(node.type==="start"&&(node.conditions||[]).length){const entry=wfEvalGroups(node.conditions,context,node.id);if(entry.pending){const missing=(node.conditions||[]).flatMap(group=>group.conditions||[]).find(condition=>context[condition.field]===undefined||context[condition.field]===null),field=wfFieldCatalog(node.id).find(item=>item.id===missing?.field);stoppedReason="Entry rule needs a value for "+(field?.name||"a project field")+"; workflow did not start.";path[path.length-1].detail=stoppedReason;path[path.length-1].status="Stopped";break;}if(!entry.matched){notMatched=true;stoppedReason="Entry rule did not match; workflow did not start.";path[path.length-1].detail=stoppedReason;path[path.length-1].status="Not matched";break;}}if(node.type==="end"){reachedEnds.add(node.id);continue;}
     const routes=outgoing.get(node.id)||[];let selected=[];
     if(routes.some(c=>c.type==="Alternative")){
       const alternatives=routes.filter(c=>c.type==="Alternative"),evaluated=alternatives.filter(c=>!c.isDefault).map(c=>({connector:c,result:wfEvalGroups(c.conditions||[],context,c.from)})),matches=evaluated.filter(x=>x.result.matched).map(x=>x.connector),routePending=evaluated.some(x=>x.result.pending);
@@ -504,7 +536,7 @@ function wfRunSimulation(){
     selected.forEach(c=>{const target=wf.nodes.find(n=>n.id===c.to);if(target)queue.push({node:target,via:c});});
   }
   const completed=reachedEnds.size>0&&pendingReasons.length===0&&!stoppedReason;
-  wfUi.simulation={status:completed?"completed":stoppedReason?"stopped":"pending",route:completed?"Configured routes resolved":stoppedReason||pendingReasons[0]||"No end condition was reached",path:path};
+  wfUi.simulation={status:completed?"completed":notMatched?"not-matched":stoppedReason?"stopped":"pending",route:completed?"Configured routes resolved":stoppedReason||pendingReasons[0]||"No end condition was reached",path:path};
   wfRender();
 }
 function wfSimulatorPage(){
@@ -520,7 +552,7 @@ function wfSimulatorPage(){
     return '<div class="wf-sim-context-row"><label class="wf-field"><span>'+wfEscape(f.name)+'</span>'+input+'</label><label class="wf-sim-missing"><input type="checkbox" data-wf-sim-missing="'+wfEscape(f.id)+'" '+(wfUiExtras.missing[f.id]?"checked":"")+'><span>Missing</span></label></div>';
   }).join("");
   let output='<div class="wf-sim-empty"><span>◎</span><strong>Ready to simulate</strong><p>Enter sample values to evaluate conditions and routes.</p></div>';
-  if(result)output='<div class="wf-sim-summary"><div><small>Matched workflow</small><strong>'+wfEscape(wf.name)+'</strong></div><div><small>Resolution</small><strong class="'+(result.status==="completed"?"wf-result-success":result.status==="stopped"?"wf-result-stopped":"wf-result-pending")+'">'+wfEscape(result.status==="completed"?"Completed":result.status==="stopped"?"Stopped · routing error":"Pending resolution")+'</strong></div><div><small>Route result</small><strong>'+wfEscape(result.route)+'</strong></div></div><div class="wf-sim-path">'+result.path.map((step,i)=>'<div class="wf-sim-path-item"><span class="wf-sim-path-number">'+(i+1)+'</span><div><strong>'+wfEscape(step.name)+'</strong><small>'+wfEscape(step.detail)+'</small></div></div>').join("")+'</div>'+(result.status==="completed"?'<div class="wf-info-callout"><span>ⓘ</span><p>Preview only. No Document Instances or workflow records were created.</p></div>':result.status==="stopped"?'<div class="wf-sim-stopped">'+wfEscape(result.route)+'</div>':'<div class="wf-sim-pending">Simulation is pending until all required parallel branches resolve.</div>');
+  if(result)output='<div class="wf-sim-summary"><div><small>Matched workflow</small><strong>'+wfEscape(wf.name)+'</strong></div><div><small>Resolution</small><strong class="'+(result.status==="completed"?"wf-result-success":result.status==="stopped"||result.status==="not-matched"?"wf-result-stopped":"wf-result-pending")+'">'+wfEscape(result.status==="completed"?"Completed":result.status==="not-matched"?"Entry rule not matched":result.status==="stopped"?"Stopped · routing error":"Pending resolution")+'</strong></div><div><small>Route result</small><strong>'+wfEscape(result.route)+'</strong></div></div><div class="wf-sim-path">'+result.path.map((step,i)=>'<div class="wf-sim-path-item"><span class="wf-sim-path-number">'+(i+1)+'</span><div><strong>'+wfEscape(step.name)+'</strong><small>'+wfEscape(step.detail)+'</small></div></div>').join("")+'</div>'+(result.status==="completed"?'<div class="wf-info-callout"><span>ⓘ</span><p>Preview only. No Document Instances or workflow records were created.</p></div>':result.status==="stopped"?'<div class="wf-sim-stopped">'+wfEscape(result.route)+'</div>':result.status==="not-matched"?'<div class="wf-entry-not-matched">'+wfEscape(result.route)+'</div>':'<div class="wf-sim-pending">Simulation is pending until all required parallel branches resolve.</div>');
   return '<section class="content wf-content wf-simulator-content">'+wfStepper()+wfHeader("Workflow Simulator","Evaluate configured rules with sample context. No workflow instances are created.")+'<div class="wf-simulator-grid"><section class="panel wf-sim-input"><div class="panel-head"><div><h2>Sample context</h2><p class="panel-sub">'+wfEscape(wf.scope)+' workflow · test data only</p></div><span class="wf-sim-badge">TEST</span></div><div class="wf-sim-form">'+(controls||'<p class="wf-empty-small">No condition fields are available in this workflow.</p>')+'<button class="button primary" data-wf-action="run-simulation">▶ Run simulation</button></div><div class="wf-sim-footnote">Sample values stay in this browser and are never saved as workflow instances.</div></section><section class="panel wf-sim-result"><div class="panel-head"><div><h2>Simulation result</h2><p class="panel-sub">Follow the evaluated route from start to end.</p></div></div>'+output+'</section></div><div class="wf-wizard-footer"><button class="button" data-wf-action="back-builder">← Back to builder</button><div><button class="button" data-wf-action="save-draft">Save draft</button><button class="button primary" data-wf-action="publish" '+(result&&result.status==="completed"?"":"disabled")+'>Publish workflow</button></div></div></section>';
 }
 function wfValidationModal(){
@@ -539,6 +571,14 @@ function wfCopyWorkflow(item){
 function wfHandleEnhancedAction(action,target){
   const id=target.dataset.id,nodeId=target.dataset.node,connectorId=target.dataset.connector;
   switch(action){
+    case "entry-rules-list":wfEntryLeave("SCR-202");return true;
+    case "entry-open":wfEntryLeave("SCR-202",id);return true;
+    case "entry-create":wfEntryLeave("SCR-203");return true;
+    case "entry-rules":{const name=document.querySelector("#wf-name");if(name)wfUi.workflow.name=name.value.trim();const workflowId=wfUi.workflow.id;wfUpsertCatalog("Draft");wfEntryRoute("SCR-202",workflowId);return true;}
+    case "entry-add-group":wfAddConditionGroup("start",nodeId);wfUi.entryRuleDirty=true;wfRender();return true;
+    case "entry-save":{const start=wfUi.workflow?.nodes.find(node=>node.type==="start");if(!start){wfNotify("Add a start step before saving entry rules.");return true;}wfUi.workflow.rootConditions=wfClone(start.conditions||[]);wfUpsertCatalog("Draft");wfUi.entryRuleDirty=false;wfNotify("Entry rule saved in this browser.");wfRender();return true;}
+    case "entry-builder":wfEntryLeave("SCR-203",id||wfUi.workflow?.id||"");return true;
+    case "entry-back":wfEntryLeave("SCR-201");return true;
     case "create":wfStart();return true;
     case "open":wfUi.openMenu=null;wfOpenItem(id);return true;
     case "copy":{const item=wfCatalog.find(x=>x.id===id);if(item&&item.scope!=="Standalone")wfCopyWorkflow(item);return true;}
@@ -585,12 +625,12 @@ function wfHandleEnhancedAction(action,target){
       if(index>=0&&next>=0&&next<wfUi.workflow.nodes.length){const list=wfUi.workflow.nodes;[list[index],list[next]]=[list[next],list[index]];list.forEach((n,i)=>n.y=Math.max(8,Math.min(90,10+i*15)));wfUi.selectedNode=nodeId;wfRender();}return true;
     }
     case "remove-condition":case "remove-group":{
-      const owner=wfConditionOwner(target.dataset.owner,target.dataset.ownerId);if(owner){if(action==="remove-group")owner.conditions=(owner.conditions||[]).filter(g=>g.id!==target.dataset.group);else {const group=(owner.conditions||[]).find(g=>g.id===target.dataset.group);if(group){if(target.dataset.owner==="connector"&&group.conditions.length===1)group.conditions[0]={id:wfId(),field:"",operator:"equals",value:"",onMissing:"stop"};else group.conditions=group.conditions.filter(c=>c.id!==target.dataset.condition);if(!group.conditions.length)owner.conditions=owner.conditions.filter(g=>g.id!==group.id);}}wfRender();}return true;
+      const owner=wfConditionOwner(target.dataset.owner,target.dataset.ownerId);if(owner){if(action==="remove-group")owner.conditions=(owner.conditions||[]).filter(g=>g.id!==target.dataset.group);else {const group=(owner.conditions||[]).find(g=>g.id===target.dataset.group);if(group){if(target.dataset.owner==="connector"&&group.conditions.length===1)group.conditions[0]={id:wfId(),field:"",operator:"equals",value:"",onMissing:"stop"};else group.conditions=group.conditions.filter(c=>c.id!==target.dataset.condition);if(!group.conditions.length)owner.conditions=owner.conditions.filter(g=>g.id!==group.id);}}if(wfUi.entryRules)wfUi.entryRuleDirty=true;wfRender();}return true;
     }
     case "add-condition":{
-      const owner=wfConditionOwner(target.dataset.owner,target.dataset.ownerId),group=owner&&(owner.conditions||[]).find(g=>g.id===target.dataset.group);if(group){group.conditions.push({id:wfId(),field:"",operator:"equals",value:"",onMissing:"stop"});wfRender();}return true;
+      const owner=wfConditionOwner(target.dataset.owner,target.dataset.ownerId),group=owner&&(owner.conditions||[]).find(g=>g.id===target.dataset.group);if(group){group.conditions.push({id:wfId(),field:"",operator:"equals",value:"",onMissing:"stop"});if(wfUi.entryRules)wfUi.entryRuleDirty=true;wfRender();}return true;
     }
-    case "add-group":wfAddConditionGroup(target.dataset.owner,target.dataset.ownerId);wfRender();return true;
+    case "add-group":wfAddConditionGroup(target.dataset.owner,target.dataset.ownerId);if(wfUi.entryRules)wfUi.entryRuleDirty=true;wfRender();return true;
     case "back-catalog":wfUi.workflow=null;renderWorkflowCatalog();return true;
     case "back-builder":wfUi.step=1;wfRender();return true;
     case "validation-to-sim":document.querySelector("#modal-root").innerHTML="";wfUi.step=2;wfRender();return true;
@@ -627,16 +667,16 @@ function wfChangeControl(target){
     return true;
   }
   if(target.matches("[data-wf-cond-prop]")){
-    const row=target.closest("[data-condition-id]"),group=row&&target.closest("[data-group]"),ownerEl=target.closest(".wf-condition-editor"),ownerType=ownerEl?.querySelector("[data-owner]")?.dataset.owner;
+    const row=target.closest("[data-condition-id]"),group=row&&target.closest("[data-group]"),ownerEl=target.closest(".wf-condition-editor"),ownerType=ownerEl?.dataset.owner||ownerEl?.querySelector("[data-owner]")?.dataset.owner,ownerId=ownerEl?.dataset.ownerId||ownerEl?.querySelector("[data-owner-id]")?.dataset.ownerId;
     const id=row?.dataset.conditionId;if(!id)return true;
     let condition=null;
-    if(ownerType==="connector"){const c=wfUi.workflow.connectors.find(x=>x.id===ownerEl.querySelector("[data-owner-id]")?.dataset.ownerId);condition=c?.conditions?.flatMap(g=>g.conditions||[]).find(item=>item.id===id);}
-    else {const owner=wfUi.workflow.nodes.find(n=>n.id===ownerEl.querySelector("[data-owner-id]")?.dataset.ownerId);condition=owner?.conditions?.flatMap(g=>g.conditions||[]).find(c=>c.id===id);}
-    if(condition){const prop=target.dataset.wfCondProp;condition[prop]=target.value;if(prop==="field"){const field=wfFieldCatalog().find(f=>f.id===target.value);condition.operator=wfConditionOperatorOptions(field)[0];condition.value="";}if(prop==="operator"&&["isEmpty","isNotEmpty"].includes(target.value))condition.value="";if(prop==="operator"&&!["isEmpty","isNotEmpty"].includes(target.value)&&!condition.value)condition.value="";}
+    if(ownerType==="connector"){const c=wfUi.workflow.connectors.find(x=>x.id===ownerId);condition=c?.conditions?.flatMap(g=>g.conditions||[]).find(item=>item.id===id);}
+    else {const owner=wfUi.workflow.nodes.find(n=>n.id===ownerId);condition=owner?.conditions?.flatMap(g=>g.conditions||[]).find(c=>c.id===id);}
+    if(condition){const prop=target.dataset.wfCondProp;condition[prop]=target.value;if(prop==="field"){const fields=ownerType==="start"?wfFieldCatalog(ownerId):wfFieldCatalog();const field=fields.find(f=>f.id===target.value);condition.operator=wfConditionOperatorOptions(field)[0];condition.value="";}if(prop==="operator"&&["isEmpty","isNotEmpty"].includes(target.value))condition.value="";if(prop==="operator"&&!["isEmpty","isNotEmpty"].includes(target.value)&&!condition.value)condition.value="";if(wfUi.entryRules)wfUi.entryRuleDirty=true;}
     return true;
   }
   if(target.matches("[data-wf-group-prop]")){
-    const owner=wfConditionOwner(target.dataset.owner,target.dataset.ownerId),group=owner?.conditions?.find(g=>g.id===target.dataset.group);if(group)group.join=target.value;return true;
+    const owner=wfConditionOwner(target.dataset.owner,target.dataset.ownerId),group=owner?.conditions?.find(g=>g.id===target.dataset.group);if(group)group.join=target.value;if(wfUi.entryRules)wfUi.entryRuleDirty=true;return true;
   }
   if(target.id==="wf-add-document-select"){const confirm=document.querySelector("[data-wf-action='confirm-add-doc']");if(confirm)confirm.disabled=!target.value;return true;}
   if(target.matches("[data-wf-sim-key]")||target.matches("[data-wf-sim-missing]"))return false;
