@@ -1,6 +1,6 @@
 const navMenus = {
   approver: { title: 'APPROVER', items: ['Approver Flow Management', 'Delegation Management'] },
-  setting: { title: 'SETTING', items: ['User Management', 'Role Management', 'LOV Management'] }
+  setting: { title: 'SETTING', items: ['Settings', 'User Management', 'Department Management', 'Role Management', 'Delegation Management', 'LOV Management'] }
 };
 const drawer = document.querySelector('#nav-drawer');
 const railButtons = [...document.querySelectorAll('.rail-item')];
@@ -18,7 +18,15 @@ function openNavDrawer(key) {
     const button = document.createElement('button');
     button.className = 'drawer-link';
     button.textContent = label;
-    button.addEventListener('click', () => toast(`${label} is not available in this mockup.`));
+    button.addEventListener('click', () => {
+      if (key === 'approver' && label === 'Approver Flow Management') {
+        closeNavDrawer();
+        setCurrentModule('approver', 'Approver Flow Management');
+        renderApproverCatalog();
+        return;
+      }
+      toast(`${label} is not available in this mockup.`);
+    });
     return button;
   }));
   const trigger = document.querySelector(`[data-nav="${key}"]`);

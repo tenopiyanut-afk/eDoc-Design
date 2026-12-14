@@ -58,8 +58,8 @@
 .wf-board-prompt button{margin-left:4px;border:0;background:transparent;color:#1c68bd;font-size:9px;font-weight:700;cursor:pointer}
 .wf-canvas-panel{min-width:0}
 .wf-node{overflow:visible}
-.wf-port{position:absolute;top:50%;z-index:7;width:12px;height:12px;border:2px solid #fff;border-radius:50%;background:#438ff1;box-shadow:0 0 0 1px #438ff1;opacity:0;cursor:crosshair;transform:translateY(-50%);transition:opacity .12s}
-.wf-port-left{left:-7px}.wf-port-right{right:-7px}
+.wf-port{box-sizing:border-box;position:absolute;top:50%;z-index:7;width:10px;height:10px;border:1px solid #fff;border-radius:50%;background:#438ff1;box-shadow:0 0 0 1px #438ff1;opacity:0;cursor:crosshair;transform:translateY(-50%);transition:opacity .12s}
+.wf-port-left{left:-5px}.wf-port-right{right:-5px}
 .wf-node:hover .wf-port,.wf-node.selected .wf-port,.wf-canvas.wf-is-connecting .wf-port{opacity:1}
 .wf-node.junction{width:150px;min-height:78px;justify-content:center;border:0;background:transparent;color:#24456f;box-shadow:none}
 .wf-node.junction::before{position:absolute;top:50%;left:50%;z-index:0;width:72px;height:72px;border:1px solid #8db8ec;border-radius:10px;background:#f7fbff;content:"";transform:translate(-50%,-50%) rotate(45deg)}
@@ -73,7 +73,7 @@
 .wf-connector-line{pointer-events:stroke;cursor:pointer}
 .wf-connector-line:focus-visible{stroke:#438ff1;stroke-width:3;outline:0}
 .wf-connector-handle{fill:#fff;stroke:#438ff1;stroke-width:2;vector-effect:non-scaling-stroke;cursor:crosshair;pointer-events:all}
-.wf-reconnect-handle{position:absolute;z-index:9;width:14px;height:14px;transform:translate(-50%,-50%);border:2px solid #438ff1;border-radius:50%;background:#fff;padding:0;cursor:crosshair;box-shadow:0 1px 3px #18334a33}
+.wf-reconnect-handle{box-sizing:border-box;position:absolute;z-index:9;width:10px;height:10px;transform:translate(-50%,-50%);border:2px solid #438ff1;border-radius:50%;background:#fff;padding:0;cursor:crosshair;box-shadow:0 1px 3px #18334a33}
 .wf-connection-preview{fill:none;stroke:#438ff1;stroke-width:2;stroke-dasharray:6 4;vector-effect:non-scaling-stroke;pointer-events:none}
 .wf-connect-keyboard{white-space:nowrap}
 .wf-inspector-footer .wf-connect-keyboard{border-color:#cfe0f3;background:#f4f9ff;color:#246cb3}
@@ -103,3 +103,19 @@
 .wf-order-actions{display:flex;gap:3px;margin-top:3px}.wf-order-actions button{width:21px;height:19px;border:1px solid #e2e9f1;border-radius:4px;background:#fff;color:#4788cf;font-size:10px}.wf-order-actions button:disabled{opacity:.35}
 .wf-sim-context-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px}.wf-sim-missing{display:flex;align-items:center;gap:5px;padding:0 3px 10px;color:#77889b;font-size:9px}.wf-sim-missing input{width:14px;height:14px}.wf-result-pending{color:#b67822}.wf-sim-pending{border:1px solid #f1d6ab;border-radius:6px;background:#fff9ed;color:#98651e;padding:10px;font-size:10px}
 .wf-result-stopped{color:#bb594d}.wf-sim-stopped{border:1px solid #f1cdca;border-radius:6px;background:#fff5f4;color:#a24c45;padding:10px;font-size:10px}
+
+/* Keep document nodes clean and give their shared file icon visual priority. */
+.wf-node.step .wf-node-symbol{width:34px;height:34px;border-radius:0;background:transparent;color:#3988dd;font-size:0}
+.wf-node.step .wf-node-symbol svg,.wf-palette-doc-icon svg{display:block;width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.wf-node.step .wf-node-copy{background:transparent;border:0;border-radius:0;box-shadow:none}
+.wf-node.step .wf-node-copy::before,.wf-node.step .wf-node-copy::after{content:none;display:none}
+.wf-node-menu{display:none}
+.wf-palette-doc-icon{display:grid;place-items:center;width:32px;height:32px;flex:none;border-radius:0;background:transparent;color:#3988dd;font-size:0}
+
+/* Keep document connection points small and visibly outside the card. */
+.wf-node.step .wf-port{width:10px;height:10px}
+.wf-node.step .wf-port-left{left:-29px}
+.wf-node.step .wf-port-right{right:-29px}
+.wf-reconnect-handle{width:10px;height:10px;border:1px solid #fff;background:#438ff1;box-shadow:0 0 0 1px #438ff1}
+
+.wf-node{touch-action:none;user-select:none}

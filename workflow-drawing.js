@@ -3,12 +3,15 @@ const wfDrawingBaseEnhance = wfEnhanceBuilderDOM;
 const wfDrawingBaseAction = wfHandleEnhancedAction;
 const wfDrawingBaseConnectorMarkup = wfConnectorMarkup;
 const wfDrawingBaseValidate = wfValidate;
-wfUiExtras.drawing = {tool:null,connection:null,keyboardFrom:null,keyboardDraw:null,paletteSearch:"",deleteUndo:[]};
+wfUiExtras.drawing = {tool:null,connection:null,nodeMove:null,keyboardFrom:null,keyboardDraw:null,paletteSearch:"",deleteUndo:[]};
 
 const wfJunctionTypes = ["Sequential","Alternative","Parallel split","Parallel join"];
+const wfJunctionInspectorTypes = ["Sequential","Parallel split","Parallel join"];
+const wfDocumentIconMarkup = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3.5h8l4 4V20H6z"></path><path d="M14 3.5V8h4M9 12h6M9 15h6"></path></svg>';
 
 wfNodeIcon = function(type){
   if(type==="junction") return "◇";
+  if(type==="step") return wfDocumentIconMarkup;
   return type==="start"?"▶":type==="branch"?"◇":type==="end"?"■":"▤";
 };
 wfNodeKind = function(type){
@@ -26,7 +29,7 @@ function wfDrawingDocumentItemsMarkup(searchTerm){
   if(!matches.length)return '<p class="wf-palette-empty">No documents match this search.</p>';
   return matches.map(({doc,version})=>{
     const id=String(doc.id),name=doc.name||id,label=wfDocLabel(doc,version);
-    return '<article class="wf-palette-document" draggable="true" data-wf-palette-doc="'+wfEscape(id)+'" data-doc-text="'+wfEscape((name+" "+label).toLocaleLowerCase())+'"><div class="wf-palette-doc-icon">▤</div><div class="wf-palette-doc-copy"><strong>'+wfEscape(name)+'</strong><small>Published · v'+wfEscape(version.number)+'</small></div><button type="button" class="wf-palette-place" data-wf-action="arm-doc" data-document="'+wfEscape(id)+'" aria-label="Place '+wfEscape(name)+' on board">＋</button></article>';
+    return '<article class="wf-palette-document" draggable="true" data-wf-palette-doc="'+wfEscape(id)+'" data-doc-text="'+wfEscape((name+" "+label).toLocaleLowerCase())+'"><div class="wf-palette-doc-icon">'+wfNodeIcon("step")+'</div><div class="wf-palette-doc-copy"><strong>'+wfEscape(name)+'</strong><small>Published · v'+wfEscape(version.number)+'</small></div><button type="button" class="wf-palette-place" data-wf-action="arm-doc" data-document="'+wfEscape(id)+'" aria-label="Place '+wfEscape(name)+' on board">＋</button></article>';
   }).join("");
 }
 
@@ -60,6 +63,7 @@ function wfDrawingAddPorts(){
   const canvas=document.querySelector(".wf-canvas");
   canvas?.querySelectorAll(".wf-reconnect-handle").forEach(handle=>handle.remove());
   document.querySelectorAll(".wf-canvas .wf-node").forEach(node=>{
+    node.draggable=false;
     const id=node.dataset.wfNodeSelect;
     const model=wfUi.workflow.nodes.find(item=>item.id===id),small=node.querySelector(".wf-node-copy small");
     if(small&&model?.type==="step"&&model.docs?.length===1)small.textContent="Published · v"+(model.docs[0].versionNumber||"?");
@@ -96,13 +100,19 @@ wfEnhanceBuilderDOM = function(){
   if(deleteConnectorButton){deleteConnectorButton.textContent="Delete connector";deleteConnectorButton.setAttribute("aria-keyshortcuts","Delete Backspace");deleteConnectorButton.title="Delete or Backspace";}
   const deleteToolbarButton=document.querySelector(".wf-builder-tools [data-wf-action='delete-selection']"),connector=wf?.connectors.find(item=>item.id===wfUi.selectedConnector);
   if(deleteToolbarButton){deleteToolbarButton.disabled=(!node&&!connector)||node?.type==="start";deleteToolbarButton.title=node?.type==="start"?"Start cannot be deleted":(!node&&!connector?"Select an item to delete":"Delete selected workflow item");}
+  if(inspector&&connector){
+    const typeSelect=inspector.querySelector('[data-wf-connector-prop="type"]'),conditional=typeSelect&&[...typeSelect.options].find(option=>option.value==="Alternative");
+    if(conditional){conditional.value="Alternative";conditional.textContent="Conditional";}
+    const title=document.querySelector(".wf-inspector-head h2");if(title)title.textContent=(connector.type==="Alternative"?"Conditional":connector.type)+" transition";
+  }
   if(!inspector||!node)return;
   if(node.type==="junction"){
     const type=node.junctionType||"Sequential";
     const title=document.querySelector(".wf-inspector-head h2");if(title)title.textContent="Junction";
-    let controls='<label class="wf-side-field">Junction type<select data-wf-junction-prop="junctionType" data-node="'+node.id+'">'+wfJunctionTypes.map(option=>'<option '+(option===type?'selected':'')+'>'+wfEscape(option)+'</option>').join('')+'</select></label><p class="wf-small-copy">Draw arrows into and out of this junction. The selected type controls its routes.</p>';
+    const legacyAlternative=type==="Alternative"?'<option value="Alternative" selected disabled>Conditional (existing junction)</option>':'';
+    let controls='<label class="wf-side-field">Junction type<select data-wf-junction-prop="junctionType" data-node="'+node.id+'">'+legacyAlternative+wfJunctionInspectorTypes.map(option=>'<option value="'+option+'" '+(option===type?'selected':'')+'>'+wfEscape(option)+'</option>').join('')+'</select></label><p class="wf-small-copy">Draw arrows into and out of this junction. The selected type controls its routes.</p>';
     if(type==="Alternative")controls+='<p class="wf-small-copy">Select each outgoing arrow to define its condition and default behavior.</p>';
-    if(type==="Parallel join")controls+='<label class="wf-side-field">Join rule<select data-wf-junction-prop="joinRule" data-node="'+node.id+'"><option value="ALL" '+((node.joinRule||"ALL")==="ALL"?"selected":"")+'>All branches</option><option value="ANY" '+(node.joinRule==="ANY"?"selected":"")+'>Any branch</option><option value="THRESHOLD" '+(node.joinRule==="THRESHOLD"?"selected":"")+'>Threshold</option></select></label><label class="wf-side-field" '+((node.joinRule||"ALL")==="THRESHOLD"?"":"hidden")+'>Required branches<input type="number" min="1" data-wf-junction-prop="joinThreshold" data-node="'+node.id+'" value="'+wfEscape(node.joinThreshold||1)+'"></label>';
+    if(type==="Parallel join"){const rule=wfJoinMode(node.joinRule),legacy=rule!=="ALL"?'<option value="'+rule+'" selected disabled>Historical · '+(rule==="ANY"?"Any branch":"Threshold")+'</option>':'';controls+='<label class="wf-side-field">Join rule<select data-wf-junction-prop="joinRule" data-node="'+node.id+'">'+legacy+'<option value="ALL" '+(rule==="ALL"?"selected":"")+'>All branches</option></select></label>';}
     const section=document.createElement("section");section.className="wf-inspector-section wf-junction-settings";section.innerHTML='<h3>'+wfEscape(type)+" junction"+'</h3>'+controls;inspector.append(section);
   }
   const footer=document.querySelector(".wf-inspector-footer");
@@ -140,8 +150,50 @@ function wfDrawingPosition(canvas,clientX,clientY){
 }
 function wfDrawingAnchor(node,other){
   const dx=other.x-node.x,dy=other.y-node.y;
-  if(Math.abs(dx)>Math.abs(dy))return {x:node.x*10+Math.sign(dx)*(node.type==="junction"?6.5:13),y:node.y*9};
-  return {x:node.x*10,y:node.y*9+Math.sign(dy)*(node.type==="junction"?5:4.5)};
+  const canvas=document.querySelector(".wf-canvas"),rect=canvas?.getBoundingClientRect(),zoom=Number(wfUiExtras.zoom)||1;
+  const width=rect?.width||850*zoom,height=rect?.height||820*zoom;
+  const junctionRadius=72/Math.SQRT2,branchRadius=(185/2+90/2)/Math.SQRT2;
+  const halfWidth=node.type==="junction"?junctionRadius:node.type==="branch"?branchRadius:node.type==="start"||node.type==="end"?95:112.5;
+  const halfHeight=node.type==="junction"?junctionRadius:node.type==="branch"?branchRadius:node.type==="start"||node.type==="end"?24:32;
+  if(Math.abs(dx)>Math.abs(dy)){
+    const gap=node.type==="step"||node.type==="junction"?24:0;
+    return {x:node.x*10+Math.sign(dx)*(halfWidth+gap)*zoom/width*1000,y:node.y*9};
+  }
+  return {x:node.x*10,y:node.y*9+Math.sign(dy)*(halfHeight+6)*zoom/height*900};
+}
+function wfDrawingUpdateGeometry(){
+  const canvas=document.querySelector(".wf-canvas"),wf=wfUi.workflow;if(!canvas||!wf)return;
+  const byId=new Map(wf.nodes.map(node=>[node.id,node]));
+  canvas.querySelectorAll(".wf-connector-line[data-wf-connector]").forEach(path=>{
+    const connector=wf.connectors.find(item=>item.id===path.dataset.wfConnector),from=byId.get(connector?.from),to=byId.get(connector?.to);
+    if(from&&to)path.setAttribute("d",wfDrawingPathD(wfDrawingAnchor(from,to),wfDrawingAnchor(to,from),connector.pathStyle||"curve"));
+  });
+  canvas.querySelectorAll(".wf-edge-label[data-wf-connector]").forEach(label=>{
+    const connector=wf.connectors.find(item=>item.id===label.dataset.wfConnector),from=byId.get(connector?.from),to=byId.get(connector?.to);
+    if(from&&to){label.style.setProperty("--label-x",((from.x+to.x)/2)+"%");label.style.setProperty("--label-y",((from.y+to.y)/2)+"%");}
+  });
+  const selected=wf.connectors.find(connector=>connector.id===wfUi.selectedConnector),from=selected&&byId.get(selected.from),to=selected&&byId.get(selected.to);
+  if(selected&&from&&to)canvas.querySelectorAll(".wf-reconnect-handle[data-wf-reconnect-endpoint]").forEach(handle=>{
+    const endpoint=handle.dataset.wfReconnectEndpoint,node=endpoint==="from"?from:to,other=endpoint==="from"?to:from,point=wfDrawingAnchor(node,other);
+    handle.style.left=point.x/10+"%";handle.style.top=point.y/9+"%";
+  });
+}
+function wfDrawingMoveNode(event){
+  const move=wfUiExtras.drawing.nodeMove,canvas=document.querySelector(".wf-canvas");if(!move||event.pointerId!==move.pointerId||!canvas)return;
+  if(!move.moved&&Math.hypot(event.clientX-move.startX,event.clientY-move.startY)<3)return;
+  event.preventDefault();move.moved=true;
+  const rect=canvas.getBoundingClientRect(),node=wfUi.workflow?.nodes.find(item=>item.id===move.id);if(!node||!rect.width||!rect.height)return;
+  node.x=Math.max(8,Math.min(92,((event.clientX-rect.left)/rect.width)*100));
+  node.y=Math.max(7,Math.min(92,((event.clientY-rect.top)/rect.height)*100));
+  move.element.style.setProperty("--node-x",node.x+"%");move.element.style.setProperty("--node-y",node.y+"%");
+  wfDrawingUpdateGeometry();
+}
+function wfDrawingFinishNodeMove(event){
+  const move=wfUiExtras.drawing.nodeMove;if(!move||event.pointerId!==move.pointerId)return false;
+  wfUiExtras.drawing.nodeMove=null;
+  try{move.element.releasePointerCapture(event.pointerId);}catch{}
+  if(move.moved){wfUi.selectedNode=move.id;wfUi.selectedConnector=null;wfRender();}
+  return true;
 }
 function wfDrawingAvoidOverlap(wf,point){
   const offsets=[[0,0],[0,14],[18,0],[-18,0],[0,-14],[18,14],[-18,14],[18,-14],[-18,-14],[0,26],[26,0],[-26,0]];
@@ -158,7 +210,7 @@ function wfDrawingPlaceTool(canvas,x,y){
     const entry=wfAvailableDocuments().find(item=>String(item.doc.id)===String(tool.id));
     if(!entry){wfNotify("This Document Core version is no longer available.");wfUiExtras.drawing.tool=null;wfRender();return true;}
     const pinned=wfPinnedDocument(entry.doc,entry.version);
-    node={id:wfId(),type:"step",name:entry.doc.name||entry.doc.id,docs:[pinned],executionScope:"Project members",departmentSource:"Project department",due:"",conditions:[],skipWhen:"continue",instanceLimit:"",x:pos.x,y:pos.y};
+    node={id:wfId(),type:"step",name:entry.doc.name||entry.doc.id,docs:[pinned],x:pos.x,y:pos.y};
   }else if(tool.kind==="branch"){
     node={id:wfId(),type:"branch",name:"Condition",condition:"",x:pos.x,y:pos.y};
   }else if(tool.kind==="end"){
@@ -314,12 +366,30 @@ function wfDrawingKeyboardEnter(draw){
 }
 
 const wfDrawingApp=document.querySelector("#app-content");
+document.addEventListener("change",event=>{
+  const target=event.target;
+  if(!target.matches("[data-wf-connector-prop]")||!wfUi.workflow)return;
+  const connector=wfUi.workflow.connectors.find(item=>item.id===target.dataset.connector);if(!connector)return;
+  const prop=target.dataset.wfConnectorProp,value=target.type==="checkbox"?target.checked:target.type==="number"?Number(target.value):target.value;
+  connector[prop]=value;
+  if(prop==="type"){
+    if(value!=="Alternative"){connector.condition=null;connector.conditions=[];connector.legacyCondition="";connector.isDefault=false;}
+    connector.trigger=value==="Alternative"?"When condition matches":connector.trigger==="When condition matches"?"When source completes":connector.trigger;
+    if(value==="Parallel join"){connector.joinRule=connector.joinRule||"ALL";connector.joinThreshold=Number(connector.joinThreshold)||1;}
+  }
+  wfUi.selectedConnector=connector.id;wfUi.selectedNode=null;
+  event.stopImmediatePropagation();wfRender();
+},true);
 wfDrawingApp.addEventListener("dragstart",event=>{
   const card=event.target.closest("[data-wf-palette-doc]"),tool=event.target.closest("[data-wf-palette-kind]");
   if(card){event.dataTransfer.setData("application/x-edoc-document",card.dataset.wfPaletteDoc);event.dataTransfer.setData("text/plain","document:"+card.dataset.wfPaletteDoc);event.dataTransfer.effectAllowed="copy";return;}
   if(tool){const item={kind:tool.dataset.wfPaletteKind,type:tool.dataset.wfPaletteKind==="junction"?tool.dataset.junctionType:undefined};event.dataTransfer.setData("application/x-edoc-workflow-tool",JSON.stringify(item));event.dataTransfer.setData("text/plain",item.kind);event.dataTransfer.effectAllowed="copy";}
 });
-wfDrawingApp.addEventListener("dragover",event=>{if(event.target.closest(".wf-canvas")){event.preventDefault();if(event.dataTransfer)event.dataTransfer.dropEffect="copy";}});
+wfDrawingApp.addEventListener("dragover",event=>{
+  if(!event.target.closest(".wf-canvas"))return;
+  event.preventDefault();
+  if(event.dataTransfer)event.dataTransfer.dropEffect=event.dataTransfer.effectAllowed==="move"?"move":"copy";
+});
 wfDrawingApp.addEventListener("drop",event=>{
   const canvas=event.target.closest(".wf-canvas"),id=event.dataTransfer?.getData("application/x-edoc-document"),payload=event.dataTransfer?.getData("application/x-edoc-workflow-tool");
   if(!canvas||(!id&&!payload)||!wfUi.workflow)return;
@@ -335,8 +405,19 @@ wfDrawingApp.addEventListener("pointerdown",event=>{
   else {wfUiExtras.drawing.connection={from:port.dataset.wfPort};}
   document.querySelector(".wf-canvas")?.classList.add("wf-is-connecting");
 });
-document.addEventListener("pointermove",event=>{if(wfUiExtras.drawing.connection)wfDrawingPreview(event);},true);
+wfDrawingApp.addEventListener("pointerdown",event=>{
+  const nodeElement=event.target.closest(".wf-canvas .wf-node[data-wf-node-select]");
+  if(!nodeElement||event.button!==0||event.target.closest("[data-wf-port],[data-wf-reconnect-endpoint]"))return;
+  const node=wfUi.workflow?.nodes.find(item=>item.id===nodeElement.dataset.wfNodeSelect);if(!node)return;
+  wfUiExtras.drawing.nodeMove={id:node.id,element:nodeElement,pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,moved:false};
+  try{nodeElement.setPointerCapture(event.pointerId);}catch{}
+},true);
+document.addEventListener("pointermove",event=>{
+  if(wfUiExtras.drawing.nodeMove){wfDrawingMoveNode(event);return;}
+  if(wfUiExtras.drawing.connection)wfDrawingPreview(event);
+},true);
 document.addEventListener("pointerup",event=>{
+  if(wfDrawingFinishNodeMove(event))return;
   const draft=wfUiExtras.drawing.connection;if(!draft)return;
   wfUiExtras.drawing.connection=null;document.querySelector(".wf-canvas")?.classList.remove("wf-is-connecting");
   const target=document.elementFromPoint(event.clientX,event.clientY)?.closest("[data-wf-node-select]");
@@ -348,6 +429,7 @@ document.addEventListener("pointerup",event=>{
     wfDrawingCreateConnection(from,to,draft.connectorId,draft.endpoint);
   }else wfDrawingCreateConnection(draft.from,target.dataset.wfNodeSelect);
 },true);
+document.addEventListener("pointercancel",event=>{wfDrawingFinishNodeMove(event);},true);
 
 document.addEventListener("click",event=>{
   const drawing=wfUiExtras.drawing;if(!wfUi.workflow||wfUi.step!==1)return;
